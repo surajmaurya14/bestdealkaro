@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# Disallow admin and API
+Disallow: /admin/
+Disallow: /api/
+
+# Sitemap
+Sitemap: https://bestdealkaro.com/sitemap.xml

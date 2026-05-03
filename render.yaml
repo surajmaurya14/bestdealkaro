@@ -1,0 +1,113 @@
+# Render Blueprint — one-click deploy.
+#
+# Usage: in the Render dashboard click "New" → "Blueprint", point at this
+# repository, and Render reads this file to provision the services below.
+# Secrets (MONGO_URI, JWT_SECRET, CRON_SECRET, partner IDs, SMTP) are
+# left as `sync: false` and must be filled in via the Render UI on first
+# deploy — they are never stored in git.
+#
+# Reference: https://render.com/docs/blueprint-spec
+
+services:
+  # ── Go API ────────────────────────────────────────────────────────────────
+  - type: web
+    name: bestdealkaro-api
+    runtime: docker
+    repo: https://github.com/surajmaurya14/bestdealkaro
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore   # closest free/starter region to India users
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENV
+        value: production
+      - key: SITE_NAME
+        value: BestDealKaro
+      - key: MONGO_DB
+        value: affiliate_platform
+      # Required secrets — set in Render dashboard once.
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true       # Render auto-generates a strong random value
+      - key: CRON_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false               # e.g. https://bestdealkaro-web.onrender.com
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false               # e.g. https://bestdealkaro-web.onrender.com
+      # Affiliate partner IDs — optional, set if you have them.
+      - key: AMAZON_TAG
+        sync: false
+      - key: FLIPKART_ID
+        sync: false
+      - key: MEESHO_ID
+        sync: false
+      - key: MYNTRA_ID
+        sync: false
+      # SMTP — optional; without it, emails are logged to stdout instead of sent.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+
+  # ── Next.js frontend ──────────────────────────────────────────────────────
+  - type: web
+    name: bestdealkaro-web
+    runtime: docker
+    repo: https://github.com/surajmaurya14/bestdealkaro
+    branch: main
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore
+    autoDeploy: true
+    # NEXT_PUBLIC_* are baked at build time — pass them as Docker build args.
+    dockerContext: .
+    buildFilter:
+      paths:
+        - frontend/**
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: bestdealkaro-api
+          property: host          # e.g. bestdealkaro-api.onrender.com
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false               # set to https://bestdealkaro-web.onrender.com or your custom domain
+      - key: NODE_ENV
+        value: production
+
+  # ── Cron: price-alert checker ─────────────────────────────────────────────
+  # Runs every 30 min, hits the protected /internal/check-price-alerts endpoint
+  # with the shared CRON_SECRET. Render runs this in its own container so it
+  # doesn't compete with the API for resources.
+  - type: cron
+    name: bestdealkaro-price-alert-cron
+    runtime: docker
+    repo: https://github.com/surajmaurya14/bestdealkaro
+    branch: main
+    rootDir: scripts/render-cron
+    dockerfilePath: ./Dockerfile
+    schedule: "*/30 * * * *"
+    region: singapore
+    envVars:
+      - key: API_URL
+        fromService:
+          type: web
+          name: bestdealkaro-api
+          property: host
+      - key: CRON_SECRET
+        fromService:
+          type: web
+          name: bestdealkaro-api
+          envVarKey: CRON_SECRET

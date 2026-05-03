@@ -1,0 +1,51 @@
+{
+  "name": "BestDealKaro — India's Deals Platform",
+  "short_name": "BestDealKaro",
+  "description": "Coupons, cashback & best prices across Amazon, Flipkart, Meesho & Myntra",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f97316",
+  "orientation": "portrait-primary",
+  "categories": ["shopping", "finance"],
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/og-image.png",
+      "sizes": "1200x630",
+      "type": "image/png",
+      "label": "BestDealKaro Homepage"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Deals",
+      "url": "/deals",
+      "description": "See today's best deals"
+    },
+    {
+      "name": "Coupons",
+      "url": "/coupons",
+      "description": "Browse coupon codes"
+    },
+    {
+      "name": "Price Alert",
+      "url": "/price-alert",
+      "description": "Set a price drop alert"
+    }
+  ]
+}

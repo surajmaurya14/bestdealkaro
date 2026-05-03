@@ -1,0 +1,35 @@
+# Environment
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Node / Next.js
+node_modules/
+.next/
+frontend/.next/
+frontend/node_modules/
+*.tsbuildinfo
+frontend/tsconfig.tsbuildinfo
+
+# Go
+backend/server
+backend/*.exe
+backend/dist/
+
+# Logs
+*.log
+logs/
+
+# Docker
+mongo_data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

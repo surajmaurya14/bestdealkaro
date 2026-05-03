@@ -1,0 +1,193 @@
+package handlers
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"affiliate-platform/internal/models"
+	"affiliate-platform/internal/repositories"
+	"affiliate-platform/internal/services"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+type AnalyticsHandler struct {
+	svc          *services.AnalyticsService
+	alertRepo    *repositories.PriceAlertRepository
+	productSvc   *services.ProductService
+	productRepo  *repositories.ProductRepository
+	emailSvc     *services.EmailService
+}
+
+func NewAnalyticsHandler(svc *services.AnalyticsService, alertRepo *repositories.PriceAlertRepository, productSvc *services.ProductService, productRepo *repositories.ProductRepository, emailSvc *services.EmailService) *AnalyticsHandler {
+	return &AnalyticsHandler{svc: svc, alertRepo: alertRepo, productSvc: productSvc, productRepo: productRepo, emailSvc: emailSvc}
+}
+
+func (h *AnalyticsHandler) TrackClick(c *gin.Context) {
+	var req models.TrackClickRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	ip := c.ClientIP()
+	userAgent := c.Request.UserAgent()
+	referer := c.Request.Referer()
+
+	go h.svc.TrackClick(c.Request.Context(), &req, ip, userAgent, referer)
+
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (h *AnalyticsHandler) Subscribe(c *gin.Context) {
+	var req models.SubscribeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if err := h.svc.Subscribe(c.Request.Context(), email); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not save subscription, please try again"})
+		return
+	}
+
+	// Send confirmation email (async, best-effort)
+	if h.emailSvc != nil {
+		go h.emailSvc.SendNewsletterConfirmation(email)
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "subscribed successfully"})
+}
+
+func (h *AnalyticsHandler) SetPriceAlert(c *gin.Context) {
+	var req models.PriceAlertRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	productID, err := primitive.ObjectIDFromHex(req.ProductID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid product id"})
+		return
+	}
+
+	// Resolve product slug/name so the user-facing alerts list can deep-link.
+	// Failure here is non-fatal — alert is still created.
+	var productSlug, productName string
+	if h.productRepo != nil {
+		if p, err := h.productRepo.GetByID(c.Request.Context(), productID); err == nil && p != nil {
+			productSlug = p.Slug
+			productName = p.Name
+		}
+	}
+
+	alert := &models.PriceAlert{
+		Email:       strings.ToLower(strings.TrimSpace(req.Email)),
+		ProductID:   productID,
+		ProductSlug: productSlug,
+		ProductName: productName,
+		TargetPrice: req.TargetPrice,
+		Platform:    req.Platform,
+		Triggered:   false,
+		Active:      true,
+		CreatedAt:   time.Now(),
+	}
+
+	if err := h.alertRepo.Create(c.Request.Context(), alert); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to set alert"})
+		return
+	}
+
+	// Also subscribe email to newsletter
+	go h.svc.Subscribe(c.Request.Context(), req.Email)
+
+	c.JSON(http.StatusCreated, gin.H{"message": "price alert set successfully", "data": alert})
+}
+
+// CheckPriceAlerts scans active alerts and triggers ones where current price <= target.
+// Should be called via a scheduled job or admin cron.
+func (h *AnalyticsHandler) CheckPriceAlerts(c *gin.Context) {
+	ctx := c.Request.Context()
+	alerts, err := h.alertRepo.ListActive(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list alerts"})
+		return
+	}
+
+	triggered := 0
+	for _, alert := range alerts {
+		// Look up product by ID (not slug)
+		if h.productRepo == nil {
+			continue
+		}
+		product, err := h.productRepo.GetByID(ctx, alert.ProductID)
+		if err != nil || product == nil {
+			continue
+		}
+		// Record current prices to price history (every cron run)
+		if h.productRepo != nil {
+			for _, aff := range product.Affiliates {
+				if aff.Price > 0 {
+					ph := models.PriceHistory{Price: aff.Price, Platform: aff.Platform, RecordedAt: time.Now()}
+					go h.productRepo.AddPriceHistory(ctx, alert.ProductID, ph)
+				}
+			}
+		}
+		for _, aff := range product.Affiliates {
+			if alert.Platform != "" && aff.Platform != alert.Platform {
+				continue
+			}
+			if aff.Price <= 0 {
+				continue
+			}
+			// Trigger if no target price (any drop) or price at/below target
+			if alert.TargetPrice <= 0 || aff.Price <= alert.TargetPrice {
+				h.alertRepo.MarkTriggered(ctx, alert.ID)
+				triggered++
+				// Send email notification
+				if h.emailSvc != nil {
+					productURL := aff.AffiliateURL
+					if productURL == "" {
+						productURL = aff.OriginalURL
+					}
+					go h.emailSvc.SendPriceAlert(
+						alert.Email,
+						product.Name,
+						aff.Platform,
+						aff.Price,
+						alert.TargetPrice,
+						productURL,
+					)
+				}
+				break
+			}
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"checked":   len(alerts),
+		"triggered": triggered,
+	})
+}
+
+// GetMyAlerts returns price alerts for a given email — public endpoint, email-gated
+func (h *AnalyticsHandler) GetMyAlerts(c *gin.Context) {
+	email := c.Query("email")
+	if email == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "email is required"})
+		return
+	}
+	alerts, err := h.alertRepo.GetByEmail(c.Request.Context(), email)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch alerts"})
+		return
+	}
+	if alerts == nil {
+		alerts = []*models.PriceAlert{}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": alerts, "total": len(alerts)})
+}

@@ -1,0 +1,73 @@
+version: '3.8'
+
+# Local development stack for BestDealKaro.
+#
+# Production runs on Render (see RENDER-DEPLOY.md):
+#   - Render terminates TLS and routes traffic — no nginx/certbot needed.
+#   - MongoDB Atlas is used for the database in both dev and prod.
+#
+# This compose file is for local dev only. It boots the backend and frontend
+# containers and points them at whatever MONGO_URI you have in `.env`
+# (typically your Atlas dev cluster).
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: bestdealkaro-backend:dev
+    container_name: bdk_backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - ENV=development
+      - PORT=8080
+      - MONGO_URI=${MONGO_URI}
+      - MONGO_DB=${MONGO_DB:-affiliate_platform}
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me-in-prod-1234567890abcdef}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
+      - AMAZON_TAG=${AMAZON_TAG:-}
+      - FLIPKART_ID=${FLIPKART_ID:-}
+      - MEESHO_ID=${MEESHO_ID:-}
+      - MYNTRA_ID=${MYNTRA_ID:-}
+      - CRON_SECRET=${CRON_SECRET:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-noreply@bestdealkaro.local}
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      - SITE_NAME=${SITE_NAME:-BestDealKaro}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    image: bestdealkaro-frontend:dev
+    container_name: bdk_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      - NODE_ENV=production
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

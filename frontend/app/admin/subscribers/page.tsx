@@ -1,0 +1,120 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import api from '@/lib/api';
+
+export default function AdminSubscribersPage() {
+  const [subscribers, setSubscribers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    api.adminListSubscribers()
+      .then((d) => setSubscribers(d.data || []))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = subscribers.filter(s =>
+    s.email?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const activeCount = subscribers.filter(s => s.active).length;
+
+  const exportCSV = () => {
+    const csv = ['Email,Status,Subscribed At', ...subscribers.map(s =>
+      `${s.email},${s.active ? 'Active' : 'Unsubscribed'},${new Date(s.subscribedAt).toLocaleDateString('en-IN')}`
+    )].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'subscribers.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">📬 Newsletter Subscribers</h1>
+          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{activeCount} active of {subscribers.length} total</p>
+        </div>
+        <button
+          onClick={exportCSV}
+          className="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-xl transition-colors"
+        >
+          ⬇ Export CSV
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {[
+          { label: 'Total', value: subscribers.length, color: 'text-blue-600' },
+          { label: 'Active', value: activeCount, color: 'text-green-600' },
+          { label: 'Unsubscribed', value: subscribers.length - activeCount, color: 'text-gray-500' },
+        ].map(s => (
+          <div key={s.label} className="bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-xl p-4 text-center">
+            <p className={`text-3xl font-black ${s.color}`}>{s.value}</p>
+            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Search */}
+      <div className="mb-4">
+        <input
+          type="text"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by email..."
+          className="input-base max-w-sm"
+        />
+      </div>
+
+      {loading ? (
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-8 text-center text-gray-500 dark:text-slate-400">Loading...</div>
+      ) : (
+        <div className="overflow-x-auto"><div className="bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 dark:bg-slate-900">
+              <tr>
+                <th className="text-left px-4 py-3 font-semibold text-gray-600 dark:text-slate-400">#</th>
+                <th className="text-left px-4 py-3 font-semibold text-gray-600 dark:text-slate-400">Email</th>
+                <th className="text-left px-4 py-3 font-semibold text-gray-600 dark:text-slate-400">Status</th>
+                <th className="text-left px-4 py-3 font-semibold text-gray-600 dark:text-slate-400">Subscribed On</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="text-center py-10 text-gray-400 dark:text-slate-500">
+                    {search ? 'No matching subscribers' : 'No subscribers yet'}
+                  </td>
+                </tr>
+              ) : filtered.map((s, i) => (
+                <tr key={s.id || i} className="hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors">
+                  <td className="px-4 py-3 text-gray-400 dark:text-slate-500">{i + 1}</td>
+                  <td className="px-4 py-3 font-medium text-gray-800 dark:text-slate-200">{s.email}</td>
+                  <td className="px-4 py-3">
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${s.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400'}`}>
+                      {s.active ? '✓ Active' : 'Unsubscribed'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-gray-500 dark:text-slate-400">
+                    {new Date(s.subscribedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length > 0 && (
+            <div className="px-4 py-3 border-t border-gray-100 dark:border-slate-700 text-xs text-gray-400 dark:text-slate-500">
+              Showing {filtered.length} of {subscribers.length} subscribers
+            </div>
+          )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
