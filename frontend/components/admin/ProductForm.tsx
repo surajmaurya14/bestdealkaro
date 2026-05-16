@@ -46,13 +46,11 @@ export default function ProductForm({ productId }: Props) {
 
     if (isEdit) {
       setLoading(true);
-      // Fetch product - we reuse public endpoint
-      fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/products/${productId}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      })
-        .then((r) => r.json())
+      // Admin endpoint — bypasses the public active=true filter and accepts ObjectID.
+      api.adminGetProduct(productId!)
         .then((d) => {
           const p = d.data;
+          if (!p) return;
           setForm({
             name: p.name,
             slug: p.slug,
@@ -74,6 +72,7 @@ export default function ProductForm({ productId }: Props) {
             affiliates: p.affiliates || [],
           });
         })
+        .catch((err: any) => setError(err?.message || 'Could not load product'))
         .finally(() => setLoading(false));
     }
   }, [productId, isEdit]);
@@ -401,6 +400,15 @@ export default function ProductForm({ productId }: Props) {
                   type="number"
                   value={aff.price}
                   onChange={(e) => updateAffiliate(i, 'price', parseFloat(e.target.value) || 0)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-gray-600 block mb-1">MRP (₹) <span className="text-gray-400 font-normal">— strike-through price</span></label>
+                <input
+                  type="number"
+                  value={aff.mrp ?? 0}
+                  onChange={(e) => updateAffiliate(i, 'mrp', parseFloat(e.target.value) || 0)}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>

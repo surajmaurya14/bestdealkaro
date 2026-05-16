@@ -125,7 +125,14 @@ export default function AdminImportPage() {
       const products = csvToProducts(rows);
       if (products.length === 0) { setError('No valid rows found in CSV.'); return; }
       const res = await api.adminBulkImport(products);
-      setResult({ success: res.imported || products.length, failed: res.failed || 0, errors: res.errors || [] });
+      const imported = typeof res.imported === 'number'
+        ? res.imported
+        : typeof res.created === 'number' ? res.created : 0;
+      setResult({
+        success: imported,
+        failed: res.failed ?? Math.max(0, products.length - imported),
+        errors: Array.isArray(res.errors) ? res.errors : [],
+      });
     } catch (e: any) {
       setError(e.message || 'Import failed');
     } finally {

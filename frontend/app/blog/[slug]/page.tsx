@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { BlogPost } from '@/types';
 import NewsletterSignup from '@/components/ui/NewsletterSignup';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import { sanitizeHtml } from '@/lib/sanitize';
 
 interface Props { params: { slug: string } }
 
@@ -77,7 +78,7 @@ export default async function BlogPostPage({ params }: Props) {
         {/* Article content */}
         <div className="prose prose-lg max-w-none mb-12 text-gray-700 dark:text-slate-300 leading-relaxed">
           {post.content ? (
-            <div dangerouslySetInnerHTML={{ __html: post.content.replace(/\n/g, '<br>') }} />
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }} />
           ) : (
             <p className="text-gray-400 italic">Content coming soon...</p>
           )}

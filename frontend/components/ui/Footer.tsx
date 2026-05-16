@@ -77,23 +77,28 @@ export default function Footer() {
               \u2705 Subscribed! Deal alerts coming your way.
             </div>
           ) : (
-            <form onSubmit={handleSubscribe} className="flex gap-2 w-full md:w-auto">
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                required
-                className="flex-1 md:w-72 px-4 py-2.5 rounded-xl text-gray-800 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-white/50"
-              />
-              <button
-                type="submit"
-                disabled={status === 'loading'}
-                className="bg-gray-900 hover:bg-black disabled:opacity-70 text-white font-bold px-5 py-2.5 rounded-xl transition-colors text-sm whitespace-nowrap"
-              >
-                {status === 'loading' ? '...' : 'Subscribe'}
-              </button>
-            </form>
+            <div className="w-full md:w-auto">
+              <form onSubmit={handleSubscribe} className="flex gap-2 w-full md:w-auto">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  required
+                  className="flex-1 md:w-72 px-4 py-2.5 rounded-xl text-gray-800 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-white/50"
+                />
+                <button
+                  type="submit"
+                  disabled={status === 'loading'}
+                  className="bg-gray-900 hover:bg-black disabled:opacity-70 text-white font-bold px-5 py-2.5 rounded-xl transition-colors text-sm whitespace-nowrap"
+                >
+                  {status === 'loading' ? '...' : 'Subscribe'}
+                </button>
+              </form>
+              {status === 'error' && (
+                <p className="text-white/90 text-xs mt-1.5">Couldn\u2019t save your email \u2014 please try again.</p>
+              )}
+            </div>
           )}
         </div>
       </div>

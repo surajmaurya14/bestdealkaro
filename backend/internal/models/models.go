@@ -67,6 +67,7 @@ type Category struct {
 	ProductCount int                `json:"productCount" bson:"productCount"`
 	SortOrder    int                `json:"sortOrder" bson:"sortOrder"`
 	CreatedAt    time.Time          `json:"createdAt" bson:"createdAt"`
+	UpdatedAt    time.Time          `json:"updatedAt" bson:"updatedAt"`
 }
 
 // SEOPage — dynamically managed landing pages like "Best Laptops Under 50000"
@@ -137,17 +138,20 @@ type User struct {
 // ---- DTOs ----
 
 type ProductFilter struct {
-	Category  string  `form:"category"`
-	MinPrice  float64 `form:"minPrice"`
-	MaxPrice  float64 `form:"maxPrice"`
-	MinRating float64 `form:"minRating"`
-	Sort      string  `form:"sort"`
-	Search    string  `form:"q"`
-	Brand     string  `form:"brand"`
-	Tags      string  `form:"tags"`
-	Page      int     `form:"page"`
-	Limit     int     `form:"limit"`
-	Featured  bool    `form:"featured"`
+	Category    string  `form:"category"`
+	MinPrice    float64 `form:"minPrice"`
+	MaxPrice    float64 `form:"maxPrice"`
+	MinRating   float64 `form:"minRating"`
+	MinDiscount float64 `form:"minDiscount"`
+	Platform    string  `form:"platform"`
+	InStock     bool    `form:"inStock"`
+	Sort        string  `form:"sort"`
+	Search      string  `form:"q"`
+	Brand       string  `form:"brand"`
+	Tags        string  `form:"tags"`
+	Page        int     `form:"page"`
+	Limit       int     `form:"limit"`
+	Featured    bool    `form:"featured"`
 }
 
 type CreateProductRequest struct {

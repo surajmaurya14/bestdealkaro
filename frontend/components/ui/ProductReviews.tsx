@@ -74,6 +74,7 @@ export default function ProductReviews({ productSlug, productName }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [form, setForm] = useState({
     authorName: '',
     authorEmail: '',
@@ -105,13 +106,17 @@ export default function ProductReviews({ productSlug, productName }: Props) {
     e.preventDefault();
     if (!form.authorName || !form.authorEmail || !form.body || form.rating < 1) return;
     setSubmitting(true);
+    setSubmitError('');
     try {
       await api.submitReview({ ...form, productSlug });
       setSubmitted(true);
       setShowForm(false);
       setForm({ authorName: '', authorEmail: '', rating: 5, title: '', body: '' });
-    } catch { /* ignore */ }
-    finally { setSubmitting(false); }
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Could not submit your review. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const markHelpful = async (id: string) => {
@@ -214,6 +219,11 @@ export default function ProductReviews({ productSlug, productName }: Props) {
                 className="w-full border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 resize-none"
               />
             </div>
+            {submitError && (
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-4 py-2.5 text-sm text-red-700 dark:text-red-400">
+                {submitError}
+              </div>
+            )}
             <div className="flex gap-3">
               <button
                 type="submit" disabled={submitting}

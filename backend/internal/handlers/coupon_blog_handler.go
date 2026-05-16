@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,7 +59,8 @@ func (h *CouponHandler) TrackUsage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		return
 	}
-	go h.repo.IncrementUsage(c.Request.Context(), id)
+	// Detached context so the increment isn't cancelled when the handler returns.
+	go func() { _ = h.repo.IncrementUsage(context.Background(), id) }()
 	c.JSON(http.StatusOK, gin.H{"message": "tracked"})
 }
 

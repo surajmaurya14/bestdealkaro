@@ -2,20 +2,23 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"affiliate-platform/internal/models"
 	"affiliate-platform/internal/repositories"
+	"affiliate-platform/internal/services"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 type ReviewHandler struct {
-	repo *repositories.ReviewRepository
+	repo       *repositories.ReviewRepository
+	productSvc *services.ProductService
 }
 
-func NewReviewHandler(repo *repositories.ReviewRepository) *ReviewHandler {
-	return &ReviewHandler{repo: repo}
+func NewReviewHandler(repo *repositories.ReviewRepository, productSvc *services.ProductService) *ReviewHandler {
+	return &ReviewHandler{repo: repo, productSvc: productSvc}
 }
 
 // POST /api/v1/reviews — Submit a review (pending approval)
@@ -26,19 +29,37 @@ func (h *ReviewHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// Resolve ProductID from the slug so the row joins cleanly to products.
+	// Don't hard-fail if it can't be resolved (e.g. the product was deleted) —
+	// the row is still useful for moderation and can be displayed by slug.
+	var productID primitive.ObjectID
+	if h.productSvc != nil {
+		if p, err := h.productSvc.GetBySlug(c.Request.Context(), req.ProductSlug); err == nil && p != nil {
+			productID = p.ID
+		}
+	}
+
 	review := &models.Review{
+		ProductID:   productID,
 		ProductSlug: req.ProductSlug,
-		AuthorName:  req.AuthorName,
-		AuthorEmail: req.AuthorEmail,
+		AuthorName:  strings.TrimSpace(req.AuthorName),
+		AuthorEmail: strings.ToLower(strings.TrimSpace(req.AuthorEmail)),
 		Rating:      req.Rating,
-		Title:       req.Title,
-		Body:        req.Body,
+		Title:       strings.TrimSpace(req.Title),
+		Body:        strings.TrimSpace(req.Body),
 		Approved:    false,
 	}
 
 	if err := h.repo.Create(c.Request.Context(), review); err != nil {
-		// Duplicate review (same email + product) → silently succeed
-		c.JSON(http.StatusOK, gin.H{"message": "Review submitted for approval. Thank you!", "data": nil})
+		// Most likely a duplicate (unique index on email+slug). Tell the
+		// client honestly instead of pretending success.
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "You've already reviewed this product. Reach out to support to update it.",
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not submit review, please try again"})
 		return
 	}
 

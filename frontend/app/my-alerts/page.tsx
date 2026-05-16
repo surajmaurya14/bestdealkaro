@@ -8,7 +8,9 @@ import api from '@/lib/api';
 
 interface Alert {
   id: string;
-  productSlug: string;
+  productSlug?: string;
+  productName?: string;
+  productId?: string;
   targetPrice: number;
   platform: string;
   triggered: boolean;
@@ -121,12 +123,19 @@ export default function MyAlertsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <Link
-                      href={`/product/${alert.productSlug}`}
-                      className="font-bold text-gray-900 dark:text-slate-100 hover:text-orange-500 text-sm truncate"
-                    >
-                      {alert.productSlug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
-                    </Link>
+                    {alert.productSlug ? (
+                      <Link
+                        href={`/product/${alert.productSlug}`}
+                        className="font-bold text-gray-900 dark:text-slate-100 hover:text-orange-500 text-sm truncate"
+                      >
+                        {alert.productName ||
+                          alert.productSlug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
+                      </Link>
+                    ) : (
+                      <span className="font-bold text-gray-900 dark:text-slate-100 text-sm truncate">
+                        {alert.productName || 'Product removed'}
+                      </span>
+                    )}
                     {alert.triggered && (
                       <span className="text-xs bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400 px-2 py-0.5 rounded-full font-medium flex-shrink-0">✓ Triggered</span>
                     )}
@@ -139,12 +148,14 @@ export default function MyAlertsPage() {
                     <span>Set {new Date(alert.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                   </div>
                 </div>
-                <Link
-                  href={`/product/${alert.productSlug}`}
-                  className="flex-shrink-0 text-xs bg-gray-100 dark:bg-slate-700 hover:bg-orange-100 hover:text-orange-600 dark:hover:bg-orange-900/20 text-gray-600 dark:text-slate-300 font-semibold px-3 py-1.5 rounded-lg transition-colors"
-                >
-                  View Product →
-                </Link>
+                {alert.productSlug && (
+                  <Link
+                    href={`/product/${alert.productSlug}`}
+                    className="flex-shrink-0 text-xs bg-gray-100 dark:bg-slate-700 hover:bg-orange-100 hover:text-orange-600 dark:hover:bg-orange-900/20 text-gray-600 dark:text-slate-300 font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    View Product →
+                  </Link>
+                )}
               </div>
             </div>
           ))}

@@ -25,11 +25,13 @@ func NewCategoryRepository(client *mongo.Client, database string) *CategoryRepos
 func (r *CategoryRepository) Create(ctx context.Context, c *models.Category) error {
 	c.ID = primitive.NewObjectID()
 	c.CreatedAt = time.Now()
+	c.UpdatedAt = c.CreatedAt
 	_, err := r.col.InsertOne(ctx, c)
 	return err
 }
 
 func (r *CategoryRepository) Update(ctx context.Context, id primitive.ObjectID, c *models.Category) error {
+	c.UpdatedAt = time.Now()
 	_, err := r.col.ReplaceOne(ctx, bson.M{"_id": id}, c)
 	return err
 }

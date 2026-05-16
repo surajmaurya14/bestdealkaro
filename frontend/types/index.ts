@@ -57,6 +57,7 @@ export interface Category {
   active: boolean;
   productCount: number;
   sortOrder: number;
+  updatedAt?: string;
 }
 
 export interface SEOPage {
@@ -135,7 +136,8 @@ export interface PriceAlert {
   id: string;
   email: string;
   productId: string;
-  productSlug: string;
+  productSlug?: string;
+  productName?: string;
   targetPrice: number;
   platform: string;
   triggered: boolean;

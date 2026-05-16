@@ -44,6 +44,7 @@ func (r *ReviewRepository) ListByProduct(ctx context.Context, slug string) ([]mo
 	if err != nil {
 		return nil, err
 	}
+	defer cursor.Close(ctx)
 	var reviews []models.Review
 	if err := cursor.All(ctx, &reviews); err != nil {
 		return nil, err
@@ -61,8 +62,11 @@ func (r *ReviewRepository) ListAll(ctx context.Context, approvedOnly bool) ([]mo
 	if err != nil {
 		return nil, err
 	}
+	defer cursor.Close(ctx)
 	var reviews []models.Review
-	cursor.All(ctx, &reviews)
+	if err := cursor.All(ctx, &reviews); err != nil {
+		return nil, err
+	}
 	return reviews, nil
 }
 
@@ -95,11 +99,14 @@ func (r *ReviewRepository) AverageRating(ctx context.Context, slug string) (floa
 	if err != nil {
 		return 0, 0, err
 	}
+	defer cursor.Close(ctx)
 	var results []struct {
 		Avg   float64 `bson:"avg"`
 		Count int     `bson:"count"`
 	}
-	cursor.All(ctx, &results)
+	if err := cursor.All(ctx, &results); err != nil {
+		return 0, 0, err
+	}
 	if len(results) == 0 {
 		return 0, 0, nil
 	}

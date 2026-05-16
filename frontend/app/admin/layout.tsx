@@ -41,8 +41,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const role = localStorage.getItem('role');
+    // Canonical store is `ck_auth`; legacy `token`/`role` keys are mirrored.
+    // Check both so the guard works whether the user logged in via the
+    // admin form or the regular user form.
+    let token = localStorage.getItem('token');
+    let role = localStorage.getItem('role');
+    if (!token || !role) {
+      try {
+        const raw = localStorage.getItem('ck_auth');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          token = token || parsed?.token || null;
+          role = role || parsed?.user?.role || null;
+        }
+      } catch {}
+    }
     if (!token || role !== 'admin') {
       if (pathname !== '/admin/login') router.push('/admin/login');
     }
@@ -58,6 +71,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('role');
+    localStorage.removeItem('ck_auth');
     router.push('/admin/login');
   };
 

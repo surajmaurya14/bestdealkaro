@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 
 	"affiliate-platform/internal/models"
 	"affiliate-platform/internal/repositories"
@@ -75,6 +76,18 @@ func (h *AdminHandler) ListProducts(c *gin.Context) {
 	})
 }
 
+// GetProduct returns a single product by ID (including inactive ones).
+// Public /api/v1/products/:slug requires active=true, which is not useful
+// for editing — so admin uses this endpoint instead.
+func (h *AdminHandler) GetProduct(c *gin.Context) {
+	product, err := h.productSvc.GetByID(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": product})
+}
+
 func (h *AdminHandler) CreateProduct(c *gin.Context) {
 	var req models.CreateProductRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -134,16 +147,30 @@ func (h *AdminHandler) BulkImport(c *gin.Context) {
 		return
 	}
 
-	var created, failed int
-	for _, req := range products {
-		_, err := h.productSvc.Create(c.Request.Context(), &req)
-		if err != nil {
+	var imported, failed int
+	errors := make([]string, 0)
+	for i, req := range products {
+		if _, err := h.productSvc.Create(c.Request.Context(), &req); err != nil {
 			failed++
-		} else {
-			created++
+			// Cap error array so a 10k-row import doesn't blow up the response.
+			if len(errors) < 50 {
+				name := req.Name
+				if name == "" {
+					name = "(unnamed)"
+				}
+				errors = append(errors, "row "+strconv.Itoa(i+1)+" \""+name+"\": "+err.Error())
+			}
+			continue
 		}
+		imported++
 	}
-	c.JSON(http.StatusOK, gin.H{"created": created, "failed": failed})
+	c.JSON(http.StatusOK, gin.H{
+		"imported": imported,
+		"failed":   failed,
+		"errors":   errors,
+		// Keep `created` as an alias so any older client still works.
+		"created": imported,
+	})
 }
 
 // Categories

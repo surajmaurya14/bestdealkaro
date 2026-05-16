@@ -72,6 +72,7 @@ export const api = {
     const q = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : '';
     return request<any>(`/categories/${slug}/products${q}`);
   },
+  getCategoryBrands: (slug: string) => request<any>(`/categories/${slug}/brands`),
   // SEO Pages
   getSEOPages: () => request<any>('/seo-pages'),
   getSEOPage: (slug: string) => request<any>(`/seo-pages/${slug}`),
@@ -125,6 +126,7 @@ export const api = {
     const q = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : '';
     return request<any>(`/admin/products${q}`);
   },
+  adminGetProduct: (id: string) => request<any>(`/admin/products/${id}`),
   adminCreateProduct: (data: any) =>
     request<any>('/admin/products', { method: 'POST', body: JSON.stringify(data) }),
   adminUpdateProduct: (id: string, data: any) =>

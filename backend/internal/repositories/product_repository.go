@@ -98,6 +98,22 @@ func (r *ProductRepository) List(ctx context.Context, filter models.ProductFilte
 	if filter.Tags != "" {
 		query["tags"] = bson.M{"$in": []string{filter.Tags}}
 	}
+	// Affiliate-level filters operate on the affiliates array.
+	affElemMatch := bson.M{}
+	if filter.Platform != "" {
+		affElemMatch["platform"] = filter.Platform
+	}
+	if filter.InStock {
+		// "In Stock" is the convention used in seeds and the admin form.
+		affElemMatch["availability"] = "In Stock"
+	}
+	if filter.MinDiscount > 0 {
+		affElemMatch["discount"] = bson.M{"$gte": filter.MinDiscount}
+	}
+	if len(affElemMatch) > 0 {
+		// Use $elemMatch so all conditions apply to the SAME affiliate entry.
+		query["affiliates"] = bson.M{"$elemMatch": affElemMatch}
+	}
 
 	total, err := r.col.CountDocuments(ctx, query)
 	if err != nil {

@@ -128,6 +128,16 @@ func (s *ProductService) Delete(ctx context.Context, id string) error {
 	return s.repo.Delete(ctx, objID)
 }
 
+// GetByID fetches a product by its ObjectID. Used by admin flows where the
+// public slug+active filter does not apply.
+func (s *ProductService) GetByID(ctx context.Context, id string) (*models.Product, error) {
+	objID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid product ID")
+	}
+	return s.repo.GetByID(ctx, objID)
+}
+
 func (s *ProductService) GetBySlug(ctx context.Context, slug string) (*models.Product, error) {
 	cacheKey := "product:" + slug
 	if cached, ok := s.cache.Get(cacheKey); ok {

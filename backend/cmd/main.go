@@ -64,7 +64,7 @@ func main() {
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc, alertRepo, productSvc, productRepo, emailSvc)
 	couponHandler := handlers.NewCouponHandler(couponRepo)
 	blogHandler := handlers.NewBlogHandler(blogRepo)
-	reviewHandler := handlers.NewReviewHandler(reviewRepo)
+	reviewHandler := handlers.NewReviewHandler(reviewRepo, productSvc)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -138,6 +138,7 @@ func main() {
 
 			// Products
 			admin.GET("/products", adminHandler.ListProducts)
+			admin.GET("/products/:id", adminHandler.GetProduct)
 			admin.POST("/products", adminHandler.CreateProduct)
 			admin.PUT("/products/:id", adminHandler.UpdateProduct)
 			admin.DELETE("/products/:id", adminHandler.DeleteProduct)

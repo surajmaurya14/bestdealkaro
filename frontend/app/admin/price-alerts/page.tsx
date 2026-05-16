@@ -38,12 +38,24 @@ export default function AdminPriceAlertsPage() {
   };
 
   const exportCSV = () => {
+    const q = (v: any) => {
+      const s = v == null ? '' : String(v);
+      // RFC 4180 — wrap in quotes if the value contains comma, quote or newline,
+      // and escape embedded quotes by doubling them.
+      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
     const csv = ['Email,Product ID,Target Price,Platform,Status,Created At',
-      ...alerts.map(a =>
-        `${a.email},${a.productId},₹${a.targetPrice},${a.platform || 'Any'},${a.triggered ? 'Triggered' : a.active ? 'Active' : 'Inactive'},${new Date(a.createdAt).toLocaleDateString('en-IN')}`
-      )
+      ...alerts.map(a => [
+        q(a.email),
+        q(a.productId),
+        q(a.targetPrice > 0 ? a.targetPrice : 'any drop'),
+        q(a.platform || 'Any'),
+        q(a.triggered ? 'Triggered' : a.active ? 'Active' : 'Inactive'),
+        q(new Date(a.createdAt).toLocaleDateString('en-IN')),
+      ].join(','))
     ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'price-alerts.csv'; a.click();

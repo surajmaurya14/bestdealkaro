@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -36,7 +37,8 @@ func (h *AnalyticsHandler) TrackClick(c *gin.Context) {
 	userAgent := c.Request.UserAgent()
 	referer := c.Request.Referer()
 
-	go h.svc.TrackClick(c.Request.Context(), &req, ip, userAgent, referer)
+	// Detached context so the goroutine survives after the handler returns.
+	go h.svc.TrackClick(context.Background(), &req, ip, userAgent, referer)
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
@@ -102,8 +104,8 @@ func (h *AnalyticsHandler) SetPriceAlert(c *gin.Context) {
 		return
 	}
 
-	// Also subscribe email to newsletter
-	go h.svc.Subscribe(c.Request.Context(), req.Email)
+	// Also subscribe email to newsletter (detached, best-effort)
+	go h.svc.Subscribe(context.Background(), alert.Email)
 
 	c.JSON(http.StatusCreated, gin.H{"message": "price alert set successfully", "data": alert})
 }
@@ -128,12 +130,17 @@ func (h *AnalyticsHandler) CheckPriceAlerts(c *gin.Context) {
 		if err != nil || product == nil {
 			continue
 		}
-		// Record current prices to price history (every cron run)
+		// Record current prices to price history (every cron run).
+		// Detached context so the writes survive even if the cron HTTP
+		// request returns before they complete.
 		if h.productRepo != nil {
 			for _, aff := range product.Affiliates {
 				if aff.Price > 0 {
 					ph := models.PriceHistory{Price: aff.Price, Platform: aff.Platform, RecordedAt: time.Now()}
-					go h.productRepo.AddPriceHistory(ctx, alert.ProductID, ph)
+					pid := alert.ProductID
+					go func(p models.PriceHistory) {
+						_ = h.productRepo.AddPriceHistory(context.Background(), pid, p)
+					}(ph)
 				}
 			}
 		}
@@ -146,22 +153,26 @@ func (h *AnalyticsHandler) CheckPriceAlerts(c *gin.Context) {
 			}
 			// Trigger if no target price (any drop) or price at/below target
 			if alert.TargetPrice <= 0 || aff.Price <= alert.TargetPrice {
-				h.alertRepo.MarkTriggered(ctx, alert.ID)
+				if err := h.alertRepo.MarkTriggered(ctx, alert.ID); err != nil {
+					// Skip — don't email if we couldn't persist the trigger,
+					// otherwise the user would get spammed every cron tick.
+					break
+				}
 				triggered++
-				// Send email notification
+				// Send email notification (best-effort, detached).
 				if h.emailSvc != nil {
 					productURL := aff.AffiliateURL
 					if productURL == "" {
 						productURL = aff.OriginalURL
 					}
-					go h.emailSvc.SendPriceAlert(
-						alert.Email,
-						product.Name,
-						aff.Platform,
-						aff.Price,
-						alert.TargetPrice,
-						productURL,
-					)
+					email := alert.Email
+					name := product.Name
+					platform := aff.Platform
+					price := aff.Price
+					target := alert.TargetPrice
+					go func() {
+						_ = h.emailSvc.SendPriceAlert(email, name, platform, price, target, productURL)
+					}()
 				}
 				break
 			}

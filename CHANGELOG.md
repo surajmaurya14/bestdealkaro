@@ -4,6 +4,63 @@ All notable changes to BestDealKaro are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.1] — Production audit pass
+
+Second audit covering every untouched source file and every frontend ↔ backend
+contract.
+
+### Fixed (Critical)
+- **Detached goroutines for background work**: `TrackClick`, `Subscribe`,
+  `IncrementUsage`, the price-alert cron's `AddPriceHistory` writes, and the
+  trigger email now use `context.Background()`. Previously each ran with the
+  HTTP request's context and could be cancelled before the work completed —
+  silently dropping click events, newsletter signups, coupon usage counters,
+  and price-history points.
+- **XSS in admin-authored HTML**: blog post body and SEO page intro now pass
+  through a strict allowlist sanitizer (`frontend/lib/sanitize.ts`) before
+  `dangerouslySetInnerHTML`. Only paragraphs, headings, lists, links and
+  basic emphasis survive; scripts, iframes, inline `on*` handlers and
+  `javascript:` URLs are escaped.
+- **Admin "edit product" page used the public slug endpoint with an ID**,
+  so it 404'd for every product. Added `GET /api/v1/admin/products/:id`
+  and rewired `ProductForm` to use it.
+- **Bulk import field-name mismatch** (`{created, failed}` vs
+  `{imported, errors[]}`) — failures used to be silently hidden. Backend now
+  returns `imported`, `failed`, and an `errors[]` array with row-level
+  messages (capped at 50 to bound the response size). Frontend reads both
+  shapes for back-compat.
+
+### Fixed (High)
+- Review create now resolves and persists `ProductID` from the slug, so
+  reviews join cleanly to products.
+- Review create returns 409 on duplicate (was silently returning 200 with
+  null data); 500 on real DB errors with a user-friendly message.
+- `ReviewRepository` was missing `defer cursor.Close(ctx)` on three queries
+  — fixed.
+- Search-page filters for `platform`, `inStock`, and `minDiscount` are now
+  honoured by the backend (`$elemMatch` over the affiliates array). They
+  were silently ignored before.
+- Admin layout now reads `ck_auth` as a fallback when the legacy keys are
+  missing, so the auth guard isn't bypassable by clearing only one half.
+  Admin logout clears all three keys.
+- `Category` model gained `UpdatedAt`; create/update now stamp it.
+- `ProductForm` had no MRP input — strike-through prices and discount %
+  were always 0 for admin-entered products. Added the field.
+- Newsletter footer now shows a friendly error instead of silently
+  failing.
+
+### Fixed (Medium)
+- Admin CSV exports (price-alerts, subscribers) are now RFC 4180-quoted, so
+  values containing commas, quotes or newlines no longer corrupt the file.
+- `ProductReviews` form surfaces the API error string (duplicate, validation,
+  etc.) instead of silently failing.
+
+### Added
+- `api.adminGetProduct(id)` wrapper.
+- `api.getCategoryBrands(slug)` wrapper (the backend route existed but had
+  no caller).
+- `lib/sanitize.ts` — minimal allowlist HTML sanitizer.
+
 ## [v1.0.0] — Production v1
 
 This release is the first audited, production-ready cut. Previous `v7`/`v8`

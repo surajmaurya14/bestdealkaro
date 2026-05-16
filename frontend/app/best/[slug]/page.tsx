@@ -8,6 +8,7 @@ import AffiliateButton from '@/components/affiliate/AffiliateButton';
 import NewsletterSignup from '@/components/ui/NewsletterSignup';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import FAQSection from '@/components/seo/FAQSection';
+import { sanitizeHtml } from '@/lib/sanitize';
 
 interface Props {
   params: { slug: string };
@@ -128,7 +129,7 @@ export default async function SEOLandingPage({ params }: Props) {
             {page.intro && (
               <div
                 className="prose max-w-none mb-8 text-gray-700 dark:text-slate-300 leading-relaxed bg-white dark:bg-slate-800 rounded-xl p-6 border"
-                dangerouslySetInnerHTML={{ __html: page.intro.replace(/\n/g, '<br/>') }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.intro) }}
               />
             )}
 

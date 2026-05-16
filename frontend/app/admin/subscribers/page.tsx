@@ -21,10 +21,17 @@ export default function AdminSubscribersPage() {
   const activeCount = subscribers.filter(s => s.active).length;
 
   const exportCSV = () => {
-    const csv = ['Email,Status,Subscribed At', ...subscribers.map(s =>
-      `${s.email},${s.active ? 'Active' : 'Unsubscribed'},${new Date(s.subscribedAt).toLocaleDateString('en-IN')}`
-    )].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const q = (v: any) => {
+      const s = v == null ? '' : String(v);
+      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+    const csv = ['Email,Status,Subscribed At', ...subscribers.map(s => [
+      q(s.email),
+      q(s.active ? 'Active' : 'Unsubscribed'),
+      q(s.subscribedAt ? new Date(s.subscribedAt).toLocaleDateString('en-IN') : ''),
+    ].join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'subscribers.csv'; a.click();
