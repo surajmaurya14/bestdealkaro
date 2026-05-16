@@ -27,9 +27,17 @@ func (s *ProductService) Create(ctx context.Context, req *models.CreateProductRe
 	if slug == "" {
 		slug = generateSlug(req.Name)
 	}
-	// Ensure slug is unique — append short suffix if collision.
-	if existing, _ := s.repo.GetBySlug(ctx, slug); existing != nil {
-		slug = slug + "-" + time.Now().Format("150405")
+	// Ensure slug is unique — append a counter suffix on collision. Using a
+	// counter instead of the wallclock means same-second creates don't clash.
+	if existing, _ := s.repo.GetBySlugAny(ctx, slug); existing != nil {
+		base := slug
+		for i := 2; i < 1000; i++ {
+			candidate := fmt.Sprintf("%s-%d", base, i)
+			if found, _ := s.repo.GetBySlugAny(ctx, candidate); found == nil {
+				slug = candidate
+				break
+			}
+		}
 	}
 
 	var catID primitive.ObjectID
@@ -83,6 +91,13 @@ func (s *ProductService) Update(ctx context.Context, id string, req *models.Crea
 	slug := req.Slug
 	if slug == "" {
 		slug = existing.Slug
+	}
+	// If the admin changed the slug, make sure nothing else owns it
+	// (including inactive products — the unique index covers both).
+	if slug != existing.Slug {
+		if other, _ := s.repo.GetBySlugAny(ctx, slug); other != nil && other.ID != objID {
+			return nil, fmt.Errorf("slug %q is already in use by another product", slug)
+		}
 	}
 
 	var catID primitive.ObjectID

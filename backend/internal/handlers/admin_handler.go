@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"affiliate-platform/internal/models"
 	"affiliate-platform/internal/repositories"
@@ -110,7 +111,13 @@ func (h *AdminHandler) UpdateProduct(c *gin.Context) {
 	}
 	product, err := h.productSvc.Update(c.Request.Context(), c.Param("id"), &req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		msg := err.Error()
+		// Surface slug collisions as a friendly 409.
+		if strings.Contains(msg, "already in use") || strings.Contains(strings.ToLower(msg), "duplicate") {
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": product})
@@ -276,12 +283,19 @@ func (h *AdminHandler) ClickAnalytics(c *gin.Context) {
 }
 
 func (h *AdminHandler) ListSubscribers(c *gin.Context) {
-	subs, err := h.analyticsSvc.ListSubscribers(c.Request.Context())
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "100"))
+	subs, total, err := h.analyticsSvc.ListSubscribers(c.Request.Context(), page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": subs})
+	c.JSON(http.StatusOK, gin.H{
+		"data":  subs,
+		"total": total,
+		"page":  page,
+		"limit": limit,
+	})
 }
 
 // helper

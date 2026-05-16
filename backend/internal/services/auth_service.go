@@ -15,6 +15,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// ReferralBonus is the rupee amount credited to the referrer's pending
+// cashback when their invitee signs up. Kept as a service-level constant
+// so it can be tuned without touching the model layer.
+const ReferralBonus = 50.0
+
 type AuthService struct {
 	userRepo  *repositories.UserRepository
 	jwtSecret string
@@ -42,19 +47,48 @@ func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest,
 		return nil, err
 	}
 
+	// Resolve the referrer (if any) before creating the new user, so we can
+	// store a normalised pointer and immediately credit them.
+	referralCode := strings.ToUpper(strings.TrimSpace(req.ReferralCode))
+	var referrer *models.User
+	if referralCode != "" {
+		referrer, _ = s.userRepo.GetByReferralCode(ctx, referralCode)
+	}
+
+	// Ensure the generated referral code is unique. With 5 random bytes the
+	// collision probability is negligible, but we retry a handful of times to
+	// stay safe under load.
+	var newCode string
+	for i := 0; i < 5; i++ {
+		newCode = generateReferralCode()
+		if existing, _ := s.userRepo.GetByReferralCode(ctx, newCode); existing == nil {
+			break
+		}
+	}
+
 	user := &models.User{
-		Name:         req.Name,
+		Name:         strings.TrimSpace(req.Name),
 		Email:        strings.ToLower(strings.TrimSpace(req.Email)),
 		PasswordHash: string(hash),
 		Role:         role,
 		Active:       true,
-		ReferralCode: generateReferralCode(),
-		ReferredBy:   strings.TrimSpace(req.ReferralCode),
+		ReferralCode: newCode,
 		CreatedAt:    time.Now(),
+	}
+	if referrer != nil {
+		user.ReferredBy = referrer.ReferralCode
 	}
 
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, err
+	}
+
+	// Credit the referrer asynchronously — failure here must not block signup.
+	if referrer != nil {
+		referrerID := referrer.ID
+		go func() {
+			_ = s.userRepo.CreditPendingCashback(context.Background(), referrerID, ReferralBonus)
+		}()
 	}
 
 	token, err := s.generateToken(user)

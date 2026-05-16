@@ -15,15 +15,23 @@ import (
 )
 
 type AnalyticsHandler struct {
-	svc          *services.AnalyticsService
-	alertRepo    *repositories.PriceAlertRepository
-	productSvc   *services.ProductService
-	productRepo  *repositories.ProductRepository
-	emailSvc     *services.EmailService
+	svc         *services.AnalyticsService
+	alertRepo   *repositories.PriceAlertRepository
+	productSvc  *services.ProductService
+	productRepo *repositories.ProductRepository
+	emailSvc    *services.EmailService
+	userRepo    *repositories.UserRepository
 }
 
-func NewAnalyticsHandler(svc *services.AnalyticsService, alertRepo *repositories.PriceAlertRepository, productSvc *services.ProductService, productRepo *repositories.ProductRepository, emailSvc *services.EmailService) *AnalyticsHandler {
-	return &AnalyticsHandler{svc: svc, alertRepo: alertRepo, productSvc: productSvc, productRepo: productRepo, emailSvc: emailSvc}
+func NewAnalyticsHandler(svc *services.AnalyticsService, alertRepo *repositories.PriceAlertRepository, productSvc *services.ProductService, productRepo *repositories.ProductRepository, emailSvc *services.EmailService, userRepo *repositories.UserRepository) *AnalyticsHandler {
+	return &AnalyticsHandler{
+		svc:         svc,
+		alertRepo:   alertRepo,
+		productSvc:  productSvc,
+		productRepo: productRepo,
+		emailSvc:    emailSvc,
+		userRepo:    userRepo,
+	}
 }
 
 func (h *AnalyticsHandler) TrackClick(c *gin.Context) {
@@ -41,6 +49,25 @@ func (h *AnalyticsHandler) TrackClick(c *gin.Context) {
 	go h.svc.TrackClick(context.Background(), &req, ip, userAgent, referer)
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// Unsubscribe deactivates a newsletter subscription. Requires an
+// HMAC token derived from the email + JWT_SECRET so a hostile caller
+// can't deactivate arbitrary addresses. The token comes from the
+// "Unsubscribe" link embedded in transactional emails.
+func (h *AnalyticsHandler) Unsubscribe(c *gin.Context) {
+	email := strings.ToLower(strings.TrimSpace(c.Query("email")))
+	token := strings.TrimSpace(c.Query("token"))
+	if email == "" || token == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "email and token required"})
+		return
+	}
+	if err := h.svc.Unsubscribe(c.Request.Context(), email, token); err != nil {
+		// Don't reveal whether the email is on file; just say the link is bad.
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired unsubscribe link"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "unsubscribed"})
 }
 
 func (h *AnalyticsHandler) Subscribe(c *gin.Context) {
@@ -185,14 +212,34 @@ func (h *AnalyticsHandler) CheckPriceAlerts(c *gin.Context) {
 	})
 }
 
-// GetMyAlerts returns price alerts for a given email — public endpoint, email-gated
+// GetMyAlerts returns price alerts for the logged-in user.
+//
+// This endpoint requires a JWT — we look the user up by ID and return only
+// the alerts associated with their stored email. The earlier "?email=..."
+// public form leaked alerts to anyone who guessed an email, so it has been
+// removed.
 func (h *AnalyticsHandler) GetMyAlerts(c *gin.Context) {
-	email := c.Query("email")
-	if email == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "email is required"})
+	idVal, _ := c.Get("userId")
+	id, _ := idVal.(string)
+	if id == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
 		return
 	}
-	alerts, err := h.alertRepo.GetByEmail(c.Request.Context(), email)
+	if h.userRepo == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "user lookup unavailable"})
+		return
+	}
+	objID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+		return
+	}
+	user, err := h.userRepo.GetByID(c.Request.Context(), objID)
+	if err != nil || user == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		return
+	}
+	alerts, err := h.alertRepo.GetByEmail(c.Request.Context(), user.Email)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch alerts"})
 		return

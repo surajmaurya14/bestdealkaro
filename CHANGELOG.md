@@ -4,6 +4,63 @@ All notable changes to BestDealKaro are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.2] — Privacy, compliance, and half-finished feature pass
+
+Third audit, focused on what the first two missed.
+
+### Fixed (Critical)
+- **Email enumeration on `GET /api/v1/price-alerts?email=…`**: the old endpoint
+  let anyone read the price-watch history of any email address they guessed.
+  Replaced with JWT-protected `/api/v1/price-alerts` that returns alerts for
+  the logged-in user only. The `/my-alerts` page now requires login and the
+  email-lookup form is gone.
+- **No unsubscribe path**: the newsletter promised "unsubscribe anytime" but
+  no endpoint existed. Added `GET/POST /api/v1/unsubscribe` with HMAC-signed
+  tokens (no token store needed), a `/unsubscribe` confirmation page, and
+  per-recipient links + `List-Unsubscribe` / `List-Unsubscribe-Post: One-Click`
+  headers in every transactional email so Gmail/Outlook expose a native
+  unsubscribe button.
+- **Referral feature was cosmetic**: wallet balance, total earned, and
+  pending cashback were declared on the User model but never written.
+  Signup now resolves the referrer by code and credits ₹50 to their
+  `pendingCashback` (and `totalEarned`) asynchronously. Account page renders
+  the real values. Referral code generation now retries on collision and
+  has a sparse unique index on `users.referralCode`.
+- **`tags=a,b` filter matched nothing**: the repo treated the comma-separated
+  string as a single tag. Now splits and uses `$in` over the array.
+
+### Fixed (High)
+- **Cron secret comparison** now uses `subtle.ConstantTimeCompare` —
+  closes a response-time side channel.
+- **Per-endpoint rate limits**: `/auth/login` now 10/min/IP and `/auth/register`
+  now 5/min/IP, on top of the global 200/min limit.
+- **Body-size cap of 10 MB** via new `middleware.MaxBodySize` — defends
+  against memory-exhaustion attacks via bulk imports.
+- **Subscriber listing** is now paginated server-side
+  (`?page=&limit=` up to 500). The previous unbounded query would OOM on
+  large lists; the admin page now uses prev/next controls.
+
+### Fixed (Medium)
+- **Slug collisions** on `Update` are rejected with 409 instead of leaking
+  Mongo's duplicate-key error as a 500. `Create` now appends `-2`, `-3`,
+  … on collision instead of a same-second timestamp suffix that could
+  itself collide. Both flows use `GetBySlugAny` so they detect collisions
+  with inactive products too.
+- **`priceValidUntil`** on the product JSON-LD bumped from 24 h to 30 d to
+  match the actual price-update cadence — better for Google rich results.
+
+### Removed
+- **Unused `DealOfDay` model** — never had a repository, handler, or
+  caller. Cleaner to delete than leave as bait for the next reader.
+
+### Added
+- `lib/sanitize.ts` allowlist HTML sanitizer (carried over from v1.0.1,
+  now documented here for completeness).
+- `UserRepository.GetByReferralCode` and `CreditPendingCashback`.
+- `AnalyticsService.Unsubscribe` / `UnsubscribeToken` (HMAC over JWT_SECRET).
+- `EmailService.UnsubscribeURL` and per-email `List-Unsubscribe` headers.
+- New `users.referralCode` sparse unique index.
+
 ## [v1.0.1] — Production audit pass
 
 Second audit covering every untouched source file and every frontend ↔ backend

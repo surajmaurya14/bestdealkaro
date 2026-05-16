@@ -21,41 +21,37 @@ interface Alert {
 export default function MyAlertsPage() {
   const router = useRouter();
   const [auth, setAuth] = useState<any>(null);
-  const [email, setEmail] = useState('');
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const a = getStoredAuth();
-    if (a) {
-      setAuth(a);
-      setEmail(a.user?.email || '');
+    if (!a) {
+      router.push('/login?redirect=/my-alerts');
+      return;
     }
-  }, []);
-
-  const fetchAlerts = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!email) return;
-    setLoading(true);
-    try {
-      const data = await api.getMyAlerts(email);
-      const all: Alert[] = data.data || [];
-      setAlerts(all.filter((a: Alert) => a.active));
-    } catch {
-      setAlerts([]);
-    } finally {
-      setLoading(false);
-      setSearched(true);
-    }
-  };
+    setAuth(a);
+  }, [router]);
 
   useEffect(() => {
-    if (auth?.user?.email) {
-      setEmail(auth.user.email);
-      fetchAlerts();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!auth) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await api.getMyAlerts();
+        if (cancelled) return;
+        const all: Alert[] = data.data || [];
+        setAlerts(all.filter((a: Alert) => a.active));
+      } catch (err: any) {
+        if (!cancelled) setError(err?.message || 'Could not load alerts');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [auth]);
 
   const PLATFORMS: Record<string, string> = {
@@ -66,6 +62,14 @@ export default function MyAlertsPage() {
     '': '🌐 Any',
   };
 
+  if (!auth) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-10">
+        <div className="h-32 bg-gray-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
       <div className="mb-8">
@@ -73,28 +77,16 @@ export default function MyAlertsPage() {
           <Link href="/account" className="text-gray-400 dark:text-slate-500 hover:text-gray-600 text-sm">← Account</Link>
         </div>
         <h1 className="text-3xl font-black text-gray-900 dark:text-slate-100">🔔 My Price Alerts</h1>
-        <p className="text-gray-500 dark:text-slate-400 mt-1">Alerts you've set for price drops on products</p>
+        <p className="text-gray-500 dark:text-slate-400 mt-1">
+          Active alerts for <strong>{auth.user?.email}</strong>
+        </p>
       </div>
 
-      {/* Email lookup form */}
-      <div className="bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-2xl p-6 mb-6">
-        <form onSubmit={fetchAlerts} className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            placeholder="Enter your email to see your alerts"
-            className="flex-1 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-            required
-          />
-          <button
-            type="submit"
-            className="bg-orange-500 hover:bg-orange-600 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition-colors flex-shrink-0"
-          >
-            🔍 Find My Alerts
-          </button>
-        </form>
-      </div>
+      {error && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-4 mb-6 text-sm text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Results */}
       {loading && (
@@ -103,10 +95,10 @@ export default function MyAlertsPage() {
         </div>
       )}
 
-      {!loading && searched && alerts.length === 0 && (
+      {!loading && !error && alerts.length === 0 && (
         <div className="bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 rounded-2xl p-12 text-center">
           <p className="text-4xl mb-3">🔔</p>
-          <p className="text-gray-500 dark:text-slate-400 font-medium">No active price alerts found for this email.</p>
+          <p className="text-gray-500 dark:text-slate-400 font-medium">No active price alerts yet.</p>
           <Link href="/price-alert" className="mt-4 inline-block bg-orange-500 text-white font-bold px-5 py-2 rounded-xl hover:bg-orange-600 transition-colors text-sm">
             Set a Price Alert →
           </Link>

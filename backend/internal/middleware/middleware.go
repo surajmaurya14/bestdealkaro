@@ -106,7 +106,8 @@ func SecurityHeaders() gin.HandlerFunc {
 	}
 }
 
-// RateLimit simple in-memory rate limiter
+// rateLimiter is a per-IP sliding-window counter. Each scope (global, login,
+// register) gets its own instance so they don't share buckets.
 type rateLimiter struct {
 	mu       sync.Mutex
 	requests map[string][]time.Time
@@ -114,20 +115,17 @@ type rateLimiter struct {
 	window   time.Duration
 }
 
-var limiter *rateLimiter
-
-func RateLimit(limit int, window time.Duration) gin.HandlerFunc {
-	limiter = &rateLimiter{
+func newRateLimiter(limit int, window time.Duration) *rateLimiter {
+	rl := &rateLimiter{
 		requests: make(map[string][]time.Time),
 		limit:    limit,
 		window:   window,
 	}
-
 	go func() {
 		for range time.Tick(time.Minute) {
-			limiter.mu.Lock()
+			rl.mu.Lock()
 			now := time.Now()
-			for ip, times := range limiter.requests {
+			for ip, times := range rl.requests {
 				var valid []time.Time
 				for _, t := range times {
 					if now.Sub(t) < window {
@@ -135,32 +133,58 @@ func RateLimit(limit int, window time.Duration) gin.HandlerFunc {
 					}
 				}
 				if len(valid) == 0 {
-					delete(limiter.requests, ip)
+					delete(rl.requests, ip)
 				} else {
-					limiter.requests[ip] = valid
+					rl.requests[ip] = valid
 				}
 			}
-			limiter.mu.Unlock()
+			rl.mu.Unlock()
 		}
 	}()
+	return rl
+}
 
-	return func(c *gin.Context) {
-		ip := c.ClientIP()
-		limiter.mu.Lock()
-		now := time.Now()
-		var valid []time.Time
-		for _, t := range limiter.requests[ip] {
-			if now.Sub(t) < window {
-				valid = append(valid, t)
-			}
+func (rl *rateLimiter) allow(ip string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	now := time.Now()
+	valid := make([]time.Time, 0, len(rl.requests[ip]))
+	for _, t := range rl.requests[ip] {
+		if now.Sub(t) < rl.window {
+			valid = append(valid, t)
 		}
-		if len(valid) >= limit {
-			limiter.mu.Unlock()
+	}
+	if len(valid) >= rl.limit {
+		rl.requests[ip] = valid
+		return false
+	}
+	rl.requests[ip] = append(valid, now)
+	return true
+}
+
+// RateLimit returns a gin middleware that enforces a per-IP request budget.
+// Use small limits on sensitive endpoints (login, register) and the generous
+// global limit elsewhere.
+func RateLimit(limit int, window time.Duration) gin.HandlerFunc {
+	rl := newRateLimiter(limit, window)
+	return func(c *gin.Context) {
+		if !rl.allow(c.ClientIP()) {
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too many requests"})
 			return
 		}
-		limiter.requests[ip] = append(valid, now)
-		limiter.mu.Unlock()
+		c.Next()
+	}
+}
+
+// MaxBodySize rejects requests with a Content-Length larger than maxBytes
+// and wraps the body so streaming-large bodies also get cut off.
+func MaxBodySize(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.ContentLength > maxBytes {
+			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		c.Next()
 	}
 }

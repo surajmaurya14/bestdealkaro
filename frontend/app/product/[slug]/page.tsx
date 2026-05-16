@@ -80,7 +80,9 @@ export default async function ProductPage({ params }: Props) {
       availability: 'https://schema.org/InStock',
       url: a.affiliateUrl || a.originalUrl,
       seller: { '@type': 'Organization', name: a.platform },
-      priceValidUntil: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      // Google rich-results prefers a generous window; we refresh prices on
+      // every cron tick so 30 days is a safe maximum.
+      priceValidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     })),
   };
 

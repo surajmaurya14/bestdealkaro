@@ -15,7 +15,7 @@ export default function AdminAnalyticsPage() {
   useEffect(() => {
     Promise.all([
       api.adminDashboard(),
-      api.adminListSubscribers(),
+      api.adminListSubscribers({ page: 1, limit: 100 }),
       api.adminClickAnalytics(),
     ]).then(([s, sub, clicks]) => {
       setStats(s);

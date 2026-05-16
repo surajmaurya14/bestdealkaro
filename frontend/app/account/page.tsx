@@ -76,9 +76,9 @@ export default function AccountPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           {[
             { icon: '❤️', label: 'Wishlist Items', value: wishlistCount },
-            { icon: '🏷️', label: 'Coupons Used', value: 0 },
-            { icon: '🔔', label: 'Price Alerts', value: 0 },
-            { icon: '💰', label: 'Saved', value: '₹0' },
+            { icon: '💰', label: 'Wallet Balance', value: `₹${(user.walletBalance ?? 0).toLocaleString('en-IN')}` },
+            { icon: '⏳', label: 'Pending Cashback', value: `₹${(user.pendingCashback ?? 0).toLocaleString('en-IN')}` },
+            { icon: '🏆', label: 'Total Earned', value: `₹${(user.totalEarned ?? 0).toLocaleString('en-IN')}` },
           ].map(stat => (
             <div key={stat.label} className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 p-4 text-center">
               <div className="text-2xl mb-1">{stat.icon}</div>

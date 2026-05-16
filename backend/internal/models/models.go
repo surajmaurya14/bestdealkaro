@@ -298,17 +298,6 @@ type PriceAlert struct {
 	CreatedAt   time.Time          `json:"createdAt" bson:"createdAt"`
 }
 
-// ---- DEAL OF THE DAY ----
-type DealOfDay struct {
-	ID        primitive.ObjectID `json:"id" bson:"_id,omitempty"`
-	ProductID primitive.ObjectID `json:"productId" bson:"productId"`
-	ExpiresAt time.Time          `json:"expiresAt" bson:"expiresAt"`
-	BadgeText string             `json:"badgeText" bson:"badgeText"`
-	Active    bool               `json:"active" bson:"active"`
-	SortOrder int                `json:"sortOrder" bson:"sortOrder"`
-	CreatedAt time.Time          `json:"createdAt" bson:"createdAt"`
-}
-
 // DTOs for new models
 type CreateCouponRequest struct {
 	Code         string     `json:"code" binding:"required"`

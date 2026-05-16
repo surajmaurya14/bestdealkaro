@@ -95,6 +95,10 @@ export interface User {
   name: string;
   email: string;
   role: string;
+  referralCode?: string;
+  walletBalance?: number;
+  totalEarned?: number;
+  pendingCashback?: number;
 }
 
 export interface DashboardStats {

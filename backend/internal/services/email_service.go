@@ -1,9 +1,13 @@
 package services
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/url"
 	"strings"
 
 	"affiliate-platform/internal/config"
@@ -22,6 +26,20 @@ func (s *EmailService) Enabled() bool {
 	return s.cfg.SMTPHost != "" && s.cfg.SMTPUser != ""
 }
 
+// UnsubscribeURL builds a one-click HMAC-signed unsubscribe link. Must match
+// the verification performed by AnalyticsService.Unsubscribe.
+func (s *EmailService) UnsubscribeURL(toEmail string) string {
+	email := strings.ToLower(strings.TrimSpace(toEmail))
+	mac := hmac.New(sha256.New, []byte(s.cfg.JWTSecret))
+	mac.Write([]byte(email))
+	token := hex.EncodeToString(mac.Sum(nil))
+	return fmt.Sprintf("%s/unsubscribe?email=%s&token=%s",
+		strings.TrimRight(s.cfg.SiteURL, "/"),
+		url.QueryEscape(email),
+		token,
+	)
+}
+
 func (s *EmailService) send(to, subject, htmlBody string) error {
 	if !s.Enabled() {
 		// Log to stdout so admin can see it even without SMTP configured
@@ -32,12 +50,17 @@ func (s *EmailService) send(to, subject, htmlBody string) error {
 	auth := smtp.PlainAuth("", s.cfg.SMTPUser, s.cfg.SMTPPass, s.cfg.SMTPHost)
 	addr := net.JoinHostPort(s.cfg.SMTPHost, s.cfg.SMTPPort)
 
+	// List-Unsubscribe header gives Gmail/Outlook a native unsubscribe button
+	// next to the From line.
+	listUnsub := s.UnsubscribeURL(to)
 	msg := strings.Join([]string{
 		"MIME-Version: 1.0",
 		"Content-Type: text/html; charset=UTF-8",
 		fmt.Sprintf("From: %s <%s>", s.cfg.SiteName, s.cfg.SMTPFrom),
 		fmt.Sprintf("To: %s", to),
 		fmt.Sprintf("Subject: %s", subject),
+		fmt.Sprintf("List-Unsubscribe: <%s>", listUnsub),
+		"List-Unsubscribe-Post: List-Unsubscribe=One-Click",
 		"",
 		htmlBody,
 	}, "\r\n")
@@ -79,7 +102,8 @@ func (s *EmailService) SendPriceAlert(to, productName, platform string, currentP
 
       <p style="color: #9ca3af; font-size: 12px; text-align: center; margin: 0;">
         You set a price alert on <strong>BestDealKaro</strong>. Prices may change quickly.<br>
-        <a href="%s/price-alert" style="color: #f97316;">Manage your alerts</a>
+        <a href="%s/price-alert" style="color: #f97316;">Manage your alerts</a> ·
+        <a href="%s" style="color: #9ca3af;">Unsubscribe</a>
       </p>
     </div>
 
@@ -103,6 +127,7 @@ func (s *EmailService) SendPriceAlert(to, productName, platform string, currentP
 		}(),
 		productURL,
 		s.cfg.SiteURL,
+		s.UnsubscribeURL(to),
 		s.cfg.SiteName,
 		s.cfg.SiteURL,
 	)
@@ -131,7 +156,9 @@ func (s *EmailService) SendWelcome(to, name string) error {
       </div>
     </div>
     <div style="background: #f9fafb; padding: 20px 32px; border-top: 1px solid #f3f4f6; text-align: center;">
-      <p style="color: #9ca3af; font-size: 12px; margin: 0;">© %s · BestDealKaro</p>
+      <p style="color: #9ca3af; font-size: 12px; margin: 0;">
+        © %s · BestDealKaro · <a href="%s" style="color: #9ca3af;">Unsubscribe</a>
+      </p>
     </div>
   </div>
 </body>
@@ -152,6 +179,7 @@ func (s *EmailService) SendWelcome(to, name string) error {
 		}(),
 		s.cfg.SiteURL,
 		s.cfg.SiteName,
+		s.UnsubscribeURL(to),
 	)
 	return s.send(to, subject, body)
 }
@@ -169,9 +197,11 @@ func (s *EmailService) SendNewsletterConfirmation(to string) error {
       You'll now receive the best deals, exclusive coupon codes, and price drop alerts from <strong>%s</strong> directly in your inbox.
     </p>
     <a href="%s/deals" style="display: inline-block; background: linear-gradient(135deg, #f97316, #ef4444); color: white; text-decoration: none; padding: 14px 36px; border-radius: 10px; font-weight: 900;">See Today's Deals →</a>
-    <p style="color: #d1d5db; font-size: 12px; margin: 24px 0 0;">You can unsubscribe at any time.</p>
+    <p style="color: #9ca3af; font-size: 12px; margin: 24px 0 0;">
+      Changed your mind? <a href="%s" style="color: #9ca3af; text-decoration: underline;">Unsubscribe</a> in one click.
+    </p>
   </div>
 </body>
-</html>`, s.cfg.SiteName, s.cfg.SiteURL)
+</html>`, s.cfg.SiteName, s.cfg.SiteURL, s.UnsubscribeURL(to))
 	return s.send(to, subject, body)
 }

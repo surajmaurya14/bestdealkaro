@@ -131,14 +131,48 @@ func (r *AnalyticsRepository) CountSubscribers(ctx context.Context) (int64, erro
 	return r.subscribers.CountDocuments(ctx, bson.M{"active": true})
 }
 
-func (r *AnalyticsRepository) ListSubscribers(ctx context.Context) ([]*models.Subscriber, error) {
-	opts := options.Find().SetSort(bson.D{{Key: "subscribedAt", Value: -1}})
-	cursor, err := r.subscribers.Find(ctx, bson.M{"active": true}, opts)
+// Unsubscribe flips the active flag for a subscriber. Returns nil even when
+// the email isn't known — we don't want to leak which addresses are on file.
+func (r *AnalyticsRepository) Unsubscribe(ctx context.Context, email string) error {
+	_, err := r.subscribers.UpdateOne(
+		ctx,
+		bson.M{"email": email},
+		bson.M{"$set": bson.M{"active": false}},
+	)
+	return err
+}
+
+// ListSubscribers returns a paginated slice of subscribers plus the total
+// count. The admin UI uses this; callers MUST supply a sensible limit to
+// avoid materialising the entire collection into memory.
+func (r *AnalyticsRepository) ListSubscribers(ctx context.Context, page, limit int) ([]*models.Subscriber, int64, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	if page < 1 {
+		page = 1
+	}
+	skip := int64((page - 1) * limit)
+
+	total, err := r.subscribers.CountDocuments(ctx, bson.M{})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+
+	opts := options.Find().
+		SetSort(bson.D{{Key: "subscribedAt", Value: -1}}).
+		SetSkip(skip).
+		SetLimit(int64(limit))
+
+	cursor, err := r.subscribers.Find(ctx, bson.M{}, opts)
+	if err != nil {
+		return nil, 0, err
 	}
 	defer cursor.Close(ctx)
+
 	var subs []*models.Subscriber
-	cursor.All(ctx, &subs)
-	return subs, nil
+	if err := cursor.All(ctx, &subs); err != nil {
+		return nil, 0, err
+	}
+	return subs, total, nil
 }

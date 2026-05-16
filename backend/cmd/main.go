@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"log"
 	"net/http"
 	"os"
@@ -50,7 +51,7 @@ func main() {
 	authSvc := services.NewAuthService(userRepo, cfg.JWTSecret)
 	affiliateSvc := services.NewAffiliateService(cfg)
 	seoPageSvc := services.NewSEOPageService(seoPageRepo, productRepo, cache)
-	analyticsSvc := services.NewAnalyticsService(analyticsRepo, productRepo, categoryRepo, seoPageRepo, alertRepo, couponRepo, blogRepo)
+	analyticsSvc := services.NewAnalyticsService(analyticsRepo, productRepo, categoryRepo, seoPageRepo, alertRepo, couponRepo, blogRepo, cfg.JWTSecret)
 
 	emailSvc := services.NewEmailService(cfg)
 
@@ -61,7 +62,7 @@ func main() {
 	affiliateHandler := handlers.NewAffiliateHandler(affiliateSvc, productSvc)
 	adminHandler := handlers.NewAdminHandler(productSvc, categorySvc, affiliateSvc, seoPageSvc, analyticsSvc, alertRepo)
 	seoPageHandler := handlers.NewSEOPageHandler(seoPageSvc)
-	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc, alertRepo, productSvc, productRepo, emailSvc)
+	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc, alertRepo, productSvc, productRepo, emailSvc, userRepo)
 	couponHandler := handlers.NewCouponHandler(couponRepo)
 	blogHandler := handlers.NewBlogHandler(blogRepo)
 	reviewHandler := handlers.NewReviewHandler(reviewRepo, productSvc)
@@ -75,7 +76,15 @@ func main() {
 	r.Use(middleware.Logger())
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
 	r.Use(middleware.SecurityHeaders())
+	// 10MB body cap — admin bulk imports of a few thousand rows fit comfortably
+	// inside this; anything larger is almost certainly an attack.
+	r.Use(middleware.MaxBodySize(10 << 20))
 	r.Use(middleware.RateLimit(200, time.Minute))
+
+	// Strict per-IP budgets for credential endpoints — defends against
+	// password brute-force and signup flooding.
+	authLoginLimit := middleware.RateLimit(10, time.Minute)
+	authRegisterLimit := middleware.RateLimit(5, time.Minute)
 
 	api := r.Group("/api/v1")
 	{
@@ -119,13 +128,18 @@ func main() {
 		// Analytics / engagement
 		api.POST("/track/click", analyticsHandler.TrackClick)
 		api.POST("/subscribe", analyticsHandler.Subscribe)
+		api.GET("/unsubscribe", analyticsHandler.Unsubscribe)
+		api.POST("/unsubscribe", analyticsHandler.Unsubscribe)
 		api.POST("/price-alert", analyticsHandler.SetPriceAlert)
-		api.GET("/price-alerts", analyticsHandler.GetMyAlerts) // user's own alerts by email
+		// User-scoped: requires JWT, returns alerts for the user's stored email.
+		// The old "?email=..." form leaked alerts to anyone who guessed an
+		// email so it has been retired.
+		api.GET("/price-alerts", middleware.JWTAuth(cfg.JWTSecret), analyticsHandler.GetMyAlerts)
 
-		// Auth
+		// Auth — strict rate limits to deter credential stuffing / spam signups.
 		auth := api.Group("/auth")
-		auth.POST("/login", authHandler.Login)
-		auth.POST("/register", authHandler.Register)
+		auth.POST("/login", authLoginLimit, authHandler.Login)
+		auth.POST("/register", authRegisterLimit, authHandler.Register)
 		// Authenticated profile lookup — used by the SPA to refresh stale localStorage state.
 		auth.GET("/me", middleware.JWTAuth(cfg.JWTSecret), authHandler.Me)
 
@@ -215,14 +229,15 @@ func main() {
 		})
 	})
 
-	// Internal cron endpoint — protected by header secret. In production we
-	// require the secret to be set; if unset we deny entirely.
+	// Internal cron endpoint — protected by header secret. Comparison is
+	// constant-time to avoid leaking the secret via response-time analysis.
 	r.POST("/internal/check-price-alerts", func(c *gin.Context) {
 		if cfg.CronSecret == "" {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "cron not configured"})
 			return
 		}
-		if c.GetHeader("X-Cron-Secret") != cfg.CronSecret {
+		got := c.GetHeader("X-Cron-Secret")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(cfg.CronSecret)) != 1 {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}

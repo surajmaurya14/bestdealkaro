@@ -107,9 +107,8 @@ export const api = {
       body: JSON.stringify({ productId, email, targetPrice: targetPrice || 0, platform: platform || '' }),
     }),
 
-  // User price alerts (public, email-gated)
-  getMyAlerts: (email: string) =>
-    request<any>(`/price-alerts?email=${encodeURIComponent(email)}`),
+  // Authenticated lookup — returns alerts for the logged-in user's email.
+  getMyAlerts: () => request<any>(`/price-alerts`),
 
   // Auth
   login: (email: string, password: string) =>
@@ -191,7 +190,10 @@ export const api = {
   adminConvertURL: (url: string) =>
     request<any>('/admin/affiliate/convert', { method: 'POST', body: JSON.stringify({ url }) }),
   adminClickAnalytics: () => request<any>('/admin/analytics/clicks'),
-  adminListSubscribers: () => request<any>('/admin/analytics/subscribers'),
+  adminListSubscribers: (params?: { page?: number; limit?: number }) => {
+    const q = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : '';
+    return request<any>(`/admin/analytics/subscribers${q}`);
+  },
   adminListPriceAlerts: () => request<any>('/admin/analytics/price-alerts'),
   adminDeleteAlertsByEmail: (email: string) => request<any>(`/admin/analytics/price-alerts?email=${encodeURIComponent(email)}`, { method: 'DELETE' }),
 };

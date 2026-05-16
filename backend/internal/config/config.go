@@ -9,7 +9,7 @@ import (
 const (
 	insecureJWTDefault = "change-this-secret-in-production"
 	// Build version reported by /health
-	Version = "1.0.1"
+	Version = "1.0.2"
 )
 
 type Config struct {

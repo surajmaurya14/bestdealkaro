@@ -143,6 +143,8 @@ func (m *MongoDB) CreateIndexes(ctx context.Context) error {
 	usersCol := db.Collection("users")
 	_, err = usersCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
+		// Sparse so legacy users without a referral code don't collide.
+		{Keys: bson.D{{Key: "referralCode", Value: 1}}, Options: options.Index().SetUnique(true).SetSparse(true)},
 	})
 	if err != nil {
 		return err

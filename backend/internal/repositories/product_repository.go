@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"affiliate-platform/internal/models"
@@ -54,6 +55,18 @@ func (r *ProductRepository) GetBySlug(ctx context.Context, slug string) (*models
 	return &p, nil
 }
 
+// GetBySlugAny finds a product by slug regardless of its active flag.
+// Used by admin flows that need to detect slug collisions across both
+// live and disabled products.
+func (r *ProductRepository) GetBySlugAny(ctx context.Context, slug string) (*models.Product, error) {
+	var p models.Product
+	err := r.col.FindOne(ctx, bson.M{"slug": slug}).Decode(&p)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 func (r *ProductRepository) GetByID(ctx context.Context, id primitive.ObjectID) (*models.Product, error) {
 	var p models.Product
 	err := r.col.FindOne(ctx, bson.M{"_id": id}).Decode(&p)
@@ -96,7 +109,19 @@ func (r *ProductRepository) List(ctx context.Context, filter models.ProductFilte
 		query["brand"] = filter.Brand
 	}
 	if filter.Tags != "" {
-		query["tags"] = bson.M{"$in": []string{filter.Tags}}
+		// Tags arrive as a comma-separated string from the UI. Match products
+		// that carry ANY of the requested tags (OR semantics, "$in").
+		parts := strings.Split(filter.Tags, ",")
+		clean := make([]string, 0, len(parts))
+		for _, t := range parts {
+			t = strings.TrimSpace(t)
+			if t != "" {
+				clean = append(clean, t)
+			}
+		}
+		if len(clean) > 0 {
+			query["tags"] = bson.M{"$in": clean}
+		}
 	}
 	// Affiliate-level filters operate on the affiliates array.
 	affElemMatch := bson.M{}
